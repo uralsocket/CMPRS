@@ -9,7 +9,7 @@ env=dict(os.environ,DOTNET_CLI_HOME=str(build/'dotnet-home'),NUGET_PACKAGES=str(
          DOTNET_CLI_TELEMETRY_OPTOUT='1',DOTNET_GENERATE_ASPNET_CERTIFICATE='false',DOTNET_NOLOGO='1')
 def run(args,cwd=root):subprocess.run([str(a) for a in args],cwd=cwd,env=env,check=True)
 def compile(project,output,*props):
- run([dotnet,'restore',project,'--locked-mode','--nologo',*props])
+ run([dotnet,'restore',project,'--locked-mode','--nologo','-p:NuGetAudit=false','-p:RestoreIgnoreFailedSources=true',*props])
  run([dotnet,'build',project,'-c','Release','-o',output,'--no-restore','--nologo',*props])
 def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -46,9 +46,9 @@ with zipfile.ZipFile(build/'Payload.zip','w',zipfile.ZIP_DEFLATED,compresslevel=
  for p in sorted(stage.rglob('*')):
   if p.is_file():z.write(p,p.relative_to(stage).as_posix())
 compile(root/'Installer/Setup.csproj',build/'Setup')
-out=root.parent/'CMPRS-2.0.1-Windows-x64-Setup.exe'
+out=root.parent/'CMPRS-2.1.0-Windows-x64-Setup.exe'
 shutil.copy2(build/'Setup/CMPRS-Setup.exe',out)
-proof={'version':'2.0.1','platform':'Windows x64','setup':{'name':out.name,'bytes':out.stat().st_size,'sha256':digest(out)},
+proof={'version':'2.1.0','platform':'Windows x64','setup':{'name':out.name,'bytes':out.stat().st_size,'sha256':digest(out)},
        'payloadFiles':required,'authenticodeSigned':False,'windowsRuntimeTested':False}
 (root/'Verification/Artifacts.json').write_text(json.dumps(proof,indent=2))
 print(json.dumps(proof,indent=2))

@@ -13,11 +13,14 @@ for arch in appArchs:
 if len(parts)>1:run(['xcrun','lipo','-create',*parts,'-output',mac/'CMPRSSetup'])
 else:shutil.copy2(parts[0],mac/'CMPRSSetup')
 app=Path(a.app).resolve();target=helpers/'CMPRS.app'
+requirementOutput=subprocess.run(['codesign','-d','-r-',str(app)],capture_output=True,text=True,check=True)
+requirement=next(line.split('designated => ',1)[1] for line in (requirementOutput.stdout+'\n'+requirementOutput.stderr).splitlines() if 'designated => ' in line)
+(resources/'PayloadRequirement.txt').write_text(requirement+'\n')
 if target.exists():shutil.rmtree(target)
 run(['/usr/bin/ditto',app,target])
 shutil.copy2(root/'Resources/CMPRS-Eye.icns',resources/'CMPRS-Eye.icns')
 licenses=resources/'Licenses';licenses.mkdir(exist_ok=True);shutil.copy2(root/'LICENSE',licenses/'LICENSE')
-info={'CFBundleIdentifier':'com.glebkaravaev.cmprs.setup','CFBundleName':'Install CMPRS','CFBundleDisplayName':'Install CMPRS','CFBundleExecutable':'CMPRSSetup','CFBundlePackageType':'APPL','CFBundleShortVersionString':'2.0.0','CFBundleVersion':'15','CFBundleIconFile':'CMPRS-Eye.icns','CFBundleDevelopmentRegion':'en','CFBundleLocalizations':['en','ru'],'LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication','NSHumanReadableCopyright':'© 2026 Gleb Karavaev. AGPL-3.0-or-later.'}
+info={'CFBundleIdentifier':'com.glebkaravaev.cmprs.setup','CFBundleName':'Install CMPRS','CFBundleDisplayName':'Install CMPRS','CFBundleExecutable':'CMPRSSetup','CFBundlePackageType':'APPL','CFBundleShortVersionString':'2.1.0','CFBundleVersion':'16','CFBundleIconFile':'CMPRS-Eye.icns','CFBundleDevelopmentRegion':'en','CFBundleLocalizations':['en','ru'],'LSMinimumSystemVersion':'13.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication','NSHumanReadableCopyright':'© 2026 Gleb Karavaev. AGPL-3.0-or-later.'}
 (contents/'Info.plist').write_bytes(plistlib.dumps(info))
 cmd=['codesign','--force','--options','runtime','--sign',a.identity]
 if a.identity!='-':cmd+=['--timestamp']

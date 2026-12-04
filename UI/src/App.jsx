@@ -3,8 +3,8 @@ import {createRoot} from 'react-dom/client';
 import Eye from './Eye.jsx';
 
 const copy={
- en:{watching:'WATCHING THE BYTES',ready:'READY WHEN YOU ARE',complete:'BATCH COMPLETE',cancelled:'CANCELLED',queue:'QUEUE',files:'FILES',queued:'Queued',inspecting:'Reading source',encoding:'Compressing',verifying:'Checking result',ok:'Saved',skipped:'Unchanged',error:'Not processed',cancel:'Cancel',cancelling:'Stopping…',done:'Done',preparing:'Waiting for folder access',empty:'Select videos in Finder, then choose\nCMPRS — Compress video.',eye:'A blinking ASCII eye watching compression progress.'},
- ru:{watching:'СЛЕДИМ ЗА БАЙТАМИ',ready:'ГОТОВ К РАБОТЕ',complete:'ОЧЕРЕДЬ ЗАВЕРШЕНА',cancelled:'ОТМЕНЕНО',queue:'ОЧЕРЕДЬ',files:'ФАЙЛОВ',queued:'В очереди',inspecting:'Читаем исходник',encoding:'Сжимаем',verifying:'Проверяем результат',ok:'Сохранено',skipped:'Без изменений',error:'Не обработан',cancel:'Отмена',cancelling:'Останавливаем…',done:'Готово',preparing:'Ожидаем доступ к папке',empty:'Выбери видео в Finder, затем\nCMPRS — Сжать видео.',eye:'Моргающий ASCII-глаз, который следит за прогрессом сжатия.'}
+ en:{watching:'WATCHING THE BYTES',ready:'READY WHEN YOU ARE',complete:'BATCH COMPLETE',cancelled:'CANCELLED',queue:'QUEUE',files:'FILES',queued:'Queued',analyzing:'Choosing compression',inspecting:'Reading source',encoding:'Compressing',verifying:'Checking result',ok:'Saved',skipped:'Unchanged',error:'Not processed',cancel:'Cancel',cancelling:'Stopping…',done:'Done',preparing:'Waiting for folder access',empty:'Select videos in Finder, then choose\nCMPRS — Compress video.',eye:'A blinking ASCII eye watching compression progress.'},
+ ru:{watching:'СЛЕДИМ ЗА БАЙТАМИ',ready:'ГОТОВ К РАБОТЕ',complete:'ОЧЕРЕДЬ ЗАВЕРШЕНА',cancelled:'ОТМЕНЕНО',queue:'ОЧЕРЕДЬ',files:'ФАЙЛОВ',queued:'В очереди',analyzing:'Подбираем сжатие',inspecting:'Читаем исходник',encoding:'Сжимаем',verifying:'Проверяем результат',ok:'Сохранено',skipped:'Без изменений',error:'Не обработан',cancel:'Отмена',cancelling:'Останавливаем…',done:'Готово',preparing:'Ожидаем доступ к папке',empty:'Выбери видео в Finder, затем\nCMPRS — Сжать видео.',eye:'Моргающий ASCII-глаз, который следит за прогрессом сжатия.'}
 };
 const initial={language:'en',working:false,preparing:false,cancelling:false,finished:false,progress:0,stage:'queued',files:[],savedBytes:0,message:null};
 function send(action){window.webkit?.messageHandlers?.cmprs?.postMessage({action});}
@@ -14,7 +14,7 @@ function App(){
  const t=copy[state.language]||copy.en,busy=state.working||state.preparing;
  const percent=Math.floor(Math.max(0,Math.min(1,state.progress))*100);
  const completed=state.files.filter(f=>['ok','skipped','error','cancelled'].includes(f.status)).length;
- const current=state.files.findIndex(f=>['inspecting','encoding','verifying'].includes(f.status));
+ const current=state.files.findIndex(f=>['inspecting','analyzing','encoding','verifying'].includes(f.status));
  useEffect(()=>{window.cmprsReceive=value=>{setState({...initial,...value});document.documentElement.lang=value.language||'en';};send('ready');return()=>delete window.cmprsReceive;},[]);
  useEffect(()=>{activeRow.current?.scrollIntoView({block:'nearest'});},[current]);
  useEffect(()=>{const onKey=e=>{if(e.key==='Escape'&&busy){e.preventDefault();send('cancel');}else if(e.key==='Enter'&&!busy){e.preventDefault();send('done');}};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[busy]);

@@ -1,58 +1,33 @@
-# CMPRS
+# CMPRS 2.1.0
 
-A small video compressor for macOS and Windows. Select one video or a batch in Finder or File Explorer, right-click, and choose **CMPRS — Compress video**. An animated ASCII eye watches the progress. Each file shows its original and compressed size. Cancel while processing; Done closes the finished batch.
+A compact video compressor for sharing. Select videos in Finder or File Explorer, choose **CMPRS — Compress video**, and send the lighter copies. A blinking ASCII eye follows the progress; the queue shows before/after sizes. There are no codec settings to manage on Mac 2.1.
 
-## Download and install
+## Downloads
 
-| Platform | Requirements | Download |
-| --- | --- | --- |
-| macOS 2.0.0 | Apple Silicon (M1+), macOS 13+ | [Mac installer](https://github.com/uralsocket/CMPRS/releases/download/v2.0.0/CMPRS-2.0.0-AppleSilicon.dmg) |
-| Windows 2.0.1 | Intel/AMD x64, Windows 10 22H2 / 11, .NET Framework 4.8 | [Windows installer](https://github.com/uralsocket/CMPRS/releases/download/v2.0.1/CMPRS-2.0.1-Windows-x64-Setup.exe) |
+- **macOS 2.1.0** — [Apple Silicon installer](https://github.com/uralsocket/CMPRS/releases/download/v2.1.0/CMPRS-2.1.0-macOS-AppleSilicon.dmg). macOS 13+, M1 or newer. App and installer are Developer ID signed and notarized by Apple.
+- **Windows 2.0.1** — [tested x64 installer](https://github.com/uralsocket/CMPRS/releases/download/v2.0.1/CMPRS-2.0.1-Windows-x64-Setup.exe). Windows 10 22H2 / 11, .NET Framework 4.8. Unsigned. This remains the previous Ironclad release; adaptive Windows 2.1 source is available but its new native build has not yet been verified on Windows.
+- [Full 2.1 source archive and exact macOS engine sources](https://github.com/uralsocket/CMPRS/releases/download/v2.1.0/CMPRS-Source-2.1.0.zip)
 
-### Windows
+[Website](https://gleb.day/cmprs/) · [Support](https://gleb.day/cmprs/support/) · [Privacy](https://gleb.day/cmprs/privacy/)
 
-Open the setup EXE and click **Install**. It includes FFmpeg and registers the Explorer action, Start menu shortcut and Windows uninstaller for the current user. Microsoft WebView2 is installed automatically if missing; that step needs internet. The installer is unsigned. In Windows 11, the action is under **Show more options** (Shift+F10); **Send to → CMPRS** also accepts a batch. Remove CMPRS through **Settings → Apps → Installed apps**. The Windows build has been tested and reported working by its owner.
+## Automatic compression on Mac 2.1
 
-Windows sources, build instructions, dependency versions and notices: [Windows/](Windows/). It uses the same Ironclad x264/CRF24/slow profile and compact React eye as the Mac version. Native Windows ARM64 is not included.
+CMPRS reads the video streams inside MP4, MOV and other decodable sources, including H.264, H.265/HEVC and ProRes. It compares short full-resolution clips using Ironclad x264 CRF 24 / slow as the 8-bit quality reference, then chooses the smallest suitable H.264/HEVC candidate. Ten-bit video stays 10-bit in HEVC Main10; ordinary HDR PQ/HLG metadata is retained and checked. Quality sampling estimates a useful trade-off, not a mathematical minimum or visually lossless output.
 
-### macOS
+Dimensions and frame timing stay unchanged. Outputs are always MOV, next to the original as `CMPRS-name.mov`; existing names receive numbered suffixes. Originals are never overwritten, and only smaller validated copies are kept. AAC is copied; other audio is converted to AAC with channel count and sample rate preserved.
 
-Apple Silicon (M1 or newer), macOS 13 or later. This release does not run on Intel Macs. Download the DMG from [Releases](https://github.com/uralsocket/CMPRS/releases), open **Install CMPRS**, and click Install. The installer adds the app to `~/Applications` and registers its Finder service. It retires identified old CMPRS workflows with a recoverable backup and preserves unrelated workflows.
+Alpha and HDR10+ use a preservation path; Dolby Vision can fall back to stream copy. These sources may stay unchanged when a smaller safe copy is unavailable. Real Dolby Vision has not yet been fixture-tested. Unsupported MOV tracks and odd dimensions may be declined. HEVC playback on Windows needs a compatible decoder.
 
-Finder normally displays the action directly in its context menu. macOS may group services under **Services**. If it is hidden, enable it under System Settings → Keyboard → Keyboard Shortcuts → Services → Files and Folders. To remove the menu item, disable that checkbox. Automator actions, if installed by an old release, live in `~/Library/Services`.
+## Install and use
 
-## Compression
+On Mac, open the DMG, run **Install CMPRS**, then click Install. Select videos in Finder → **CMPRS — Compress video**; macOS may group it under **Services**. On Windows, run the setup EXE and use Explorer's context menu; Windows 11 may require **Show more options** (Shift+F10). The Windows installer adds WebView2 if absent, requiring internet for that step.
 
-- Ironclad preset: software x264, CRF 24, preset slow.
-- Always MOV. Output: `CMPRS-[name].mov` beside the original; name collisions receive `(2)`, `(3)`, and so on.
-- Original dimensions and frame timing are retained and checked. Originals and earlier outputs are never overwritten.
-- Compatible SDR H.264 in 4:2:0. Reducing 10/12-bit video to 8-bit requires confirmation for that batch. HDR/Dolby Vision and transparency are skipped unchanged.
-- AAC audio is copied. Other audio uses AAC without deliberately changing channel count or sample rate. Unsupported subtitle/container combinations are skipped.
-- The result is kept only if it is smaller. Lossy compression is not guaranteed to shrink every source or be visually identical to it.
+The interface follows the system language (English or Russian). Processing stays local: no uploads, analytics, application logs or history. Analysis clips and unfinished output are temporary and cleaned up after normal completion/cancellation.
 
-## Privacy and language
+## Source and validation
 
-Video processing stays on your computer. No uploads, telemetry, log files, batch reports or processing history. Encoder diagnostics are discarded; errors are shown briefly in the current queue. Queue state and source-folder permissions last only for the current app session. macOS asks for access to the exact source folder when needed so the app can save next to the originals.
+See [macOS build instructions](README-macOS.md) and [Windows build instructions](Windows/README.md) in the full source archive. The GitHub repository keeps macOS files at its root and Windows files under Windows/. The archive groups the two platforms in macOS/ and Windows/.
 
-The interface follows the system/application language: Russian or English, with English as the fallback. There is no language switch or remembered language setting. The Mac interface uses an ephemeral WebKit data store; Windows uses a temporary InPrivate WebView2 profile with cleanup on normal exit. Both local interfaces block external navigation and network requests. The app retains its existing sandbox and WebKit network-client entitlement; the Mac FFmpeg build has no network support. The Windows engine restricts input protocols to local files and pipes.
+Mac validation covered H.264, 8/10-bit HEVC, ProRes, PQ/HLG, full range, VFR, 4K, 120 FPS, rotation, multichannel audio, smaller-only output and cancellation. Native UI and Apple AVFoundation decoding were checked. The updated C# engine passed tests on macOS using native FFmpeg; a native Windows 2.1 end-to-end run is still pending.
 
-## Build for macOS
-
-Requires an Apple Silicon Mac, Xcode command-line tools, Python 3, Node.js and pnpm.
-
-```sh
-# Required for a Git checkout; optional in the full source release archive, which includes the exact tools.
-bash Source/BuildEngines.sh
-cd UI
-pnpm install --frozen-lockfile
-pnpm build
-cd ..
-python3 Build.py
-# For a distributable Developer ID build, pass your signing identity:
-python3 Build.py --identity 'Developer ID Application: Your Name (TEAMID)'
-python3 Installer/BuildInstaller.py --app Release/CMPRS.app --identity 'Developer ID Application: Your Name (TEAMID)'
-```
-
-`Build.py` defaults to `Build/CMPRS.app`; use `--output-dir Release` for the last installer example. It validates the actual encoder architectures and refuses to label an ARM-only engine universal. The installer targets the same architectures as its payload. Notarize and staple both app and installer before public distribution.
-
-AGPL-3.0-or-later. FFmpeg/x264 GPL and other third-party notices are included in [NOTICE.md](NOTICE.md). The Mac source release includes its corresponding engine archives. Windows dependency/source references are described separately in [Windows/NOTICE.md](Windows/NOTICE.md). Support: https://gleb.day/cmprs/support/ · uralsocket@gmail.com.
+AGPL-3.0-or-later. FFmpeg/x264/x265 and other third-party licenses are included per platform. See NOTICE.md for exact engine versions, corresponding sources and build recipes.

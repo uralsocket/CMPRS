@@ -22,12 +22,14 @@ namespace Cmprs
         public MediaFailure(string code) : base(code) { Code = code; }
     }
 
-    // No logs, disk queue or shell command execution. Only temporary MOV output is written.
+    // No logs, disk queue or shell command execution. Temporary analysis clips are cleaned up.
     public sealed class CompressionEngine
     {
         readonly string ffmpeg, ffprobe;
         readonly int probeTimeout, encodeIdleTimeout;
+        bool analyzing; double analysisProgress;
         public Action<string, double> Progress = delegate { };
+        void Report(string stage, double fraction) { Progress(analyzing ? "analyzing" : stage, analyzing ? analysisProgress * .12 : stage == "encoding" ? .12 + fraction * .85 : fraction); }
 
         public CompressionEngine(string bin, int probeTimeout = 60000, int encodeIdleTimeout = 300000)
         {
@@ -89,7 +91,7 @@ namespace Cmprs
                                 if (key == "frame" && v > bestFrames) { bestFrames = v; advanced = true; if (frames > 0) pct = v / frames; }
                                 if (key == "total_size" && v > bestBytes) { bestBytes = v; advanced = true; }
                                 if (advanced) Interlocked.Exchange(ref activity, Stopwatch.GetTimestamp());
-                                if (pct >= 0) Progress("encoding", Math.Min(.97, Math.Max(0, pct) * .97));
+                                if (pct >= 0) Report("encoding", Math.Min(.97, Math.Max(0, pct) * .97));
                             }
                         }
                     }
@@ -127,7 +129,19 @@ namespace Cmprs
 
         JObject Probe(string path, CancellationToken token)
         {
-            return JObject.Parse(Run(ffprobe, new[] { "-v", "error", "-protocol_whitelist", "file,pipe", "-show_streams", "-show_format", "-show_chapters", "-of", "json", path }, token, true));
+            var info = JObject.Parse(Run(ffprobe, new[] { "-v", "error", "-protocol_whitelist", "file,pipe", "-show_streams", "-show_format", "-show_chapters", "-of", "json", path }, token, true));
+            var video = Streams(info, "video");
+            for (int i = 0; i < video.Count; i++) {
+                if (!new[] { "smpte2084", "arib-std-b67" }.Contains(Text(video[i], "color_transfer"))) continue;
+                var doc = JObject.Parse(Run(ffprobe, new[] { "-v", "error", "-read_intervals", "%+#16", "-select_streams", "v:" + i, "-show_frames", "-show_entries", "frame=side_data_list", "-of", "json", path }, token, true));
+                var side = video[i]["side_data_list"] as JArray ?? new JArray();
+                foreach (var data in doc["frames"]?.FirstOrDefault()?["side_data_list"] ?? new JArray()) {
+                    string type = Text(data, "side_data_type").ToLowerInvariant();
+                    if ((type.Contains("mastering display") || type.Contains("content light") || type.Contains("smpte2094")) && !side.Any(v => Text(v, "side_data_type") == Text(data, "side_data_type"))) side.Add(data.DeepClone());
+                }
+                video[i]["side_data_list"] = side;
+            }
+            return info;
         }
         static string Text(JToken t, string key) { return (string)t[key] ?? ""; }
         static double Number(JToken t, string key) { double n; return double.TryParse(Text(t, key), NumberStyles.Float, CultureInfo.InvariantCulture, out n) ? n : 0; }
@@ -136,43 +150,19 @@ namespace Cmprs
         static bool Known(string s) { return s != "" && s != "unknown" && s != "N/A"; }
         static double Rotation(JToken s) { return (s["side_data_list"] ?? new JArray()).Select(d => (double?)d["rotation"]).FirstOrDefault(v => v.HasValue) ?? 0; }
 
-        static string PixelFormat(JToken stream, bool allow8Bit)
-        {
-            string p = Text(stream, "pix_fmt"), transfer = Text(stream, "color_transfer");
-            bool hdrSide = (stream["side_data_list"] ?? new JArray()).Any(s => {
-                string t = Text(s, "side_data_type").ToLowerInvariant();
-                return t.Contains("dovi") || t.Contains("mastering") || t.Contains("content light") || t.Contains("hdr");
-            });
-            if (transfer == "smpte2084" || transfer == "arib-std-b67" || hdrSide) throw new MediaFailure("hdr");
-            if (p.StartsWith("yuva") || p.StartsWith("gbrap") || new[] { "rgba", "bgra", "argb", "abgr", "ya8", "ya16le" }.Contains(p) || stream["tags"]?["alpha_mode"] != null) throw new MediaFailure("alpha");
-            string[] supported = { "yuv420p", "yuvj420p", "yuv422p", "yuvj422p", "yuv444p", "yuvj444p", "yuv420p10le", "yuv422p10le", "yuv444p10le", "yuv444p12le", "yuv422p12le", "gray", "gray10le", "nv12", "nv16", "p010le", "p012le", "rgb24", "bgr24", "gbrp", "gbrp10le", "gbrp12le" };
-            if (!supported.Contains(p)) throw new MediaFailure("pixel");
-            if ((p.Contains("10") || p.Contains("12") || (p.Contains("16") && p != "nv16")) && !allow8Bit) throw new MediaFailure("depth");
-            if (Number(stream, "width") % 2 != 0 || Number(stream, "height") % 2 != 0) throw new MediaFailure("odd");
-            return Text(stream, "color_range") == "pc" ? "yuvj420p" : "yuv420p";
-        }
+        static string PixelFormat(JToken stream, bool allow8Bit) { return AutoCompression.Plans(stream)[0].Pixel; }
 
-        public static List<string> BuildArguments(JObject source, string input, string temporary, bool allow8Bit)
+        public static List<string> BuildArguments(JObject source, string input, string temporary, bool allow8Bit, List<VideoPlan> selected = null, bool noBFrames = false)
         {
             var video = Streams(source, "video");
             if (!video.Any(s => !Cover(s))) throw new MediaFailure("no-video");
             var args = new List<string> { "-hide_banner", "-nostdin", "-n", "-loglevel", "error", "-xerror", "-noautorotate", "-protocol_whitelist", "file,pipe", "-i", input,
                 "-map", "0", "-map_metadata", "0", "-map_chapters", "0", "-copy_unknown", "-c", "copy" };
-            for (int i = 0; i < video.Count; i++)
-            {
-                var v = video[i]; if (Cover(v)) continue;
-                string n = ":v:" + i, pixel = PixelFormat(v, allow8Bit);
-                args.AddRange(new[] { "-c" + n, "libx264", "-crf" + n, "24", "-preset" + n, "slow", "-b" + n, "0", "-pix_fmt" + n, pixel,
-                    "-fps_mode" + n, "passthrough", "-enc_time_base" + n, "-1" });
-                foreach (var pair in new[] { new[] { "color_range", "color_range" }, new[] { "color_space", "colorspace" }, new[] { "color_transfer", "color_trc" }, new[] { "color_primaries", "color_primaries" } })
-                {
-                    string value = Text(v, pair[0]);
-                    if (Known(value)) args.AddRange(new[] { "-" + pair[1] + n, value == "gbr" && pair[0] == "color_space" ? "rgb" : value });
-                }
-                string range = Text(v, "color_range");
-                if (range == "pc" || range == "tv") args.AddRange(new[] { "-bsf" + n, "h264_metadata=video_full_range_flag=" + (range == "pc" ? "1" : "0") });
-                string field = Text(v, "field_order");
-                if (new[] { "tt", "bb", "tb", "bt" }.Contains(field)) args.AddRange(new[] { "-flags" + n, "+ilme+ildct", "-x264-params" + n, field == "tt" || field == "bt" ? "tff=1" : "bff=1" });
+            int actual = 0;
+            for (int i = 0; i < video.Count; i++) {
+                if (Cover(video[i])) continue;
+                var plan = selected == null ? AutoCompression.Plans(video[i])[0] : selected[actual];
+                args.AddRange(plan.Arguments(i, noBFrames)); actual++;
             }
             var audio = Streams(source, "audio");
             for (int i = 0; i < audio.Count; i++)
@@ -196,6 +186,13 @@ namespace Cmprs
                 if (Number(a[i], "nb_frames") > 0 && Number(b[i], "nb_frames") > 0 && Number(a[i], "nb_frames") != Number(b[i], "nb_frames")) throw new MediaFailure("timing");
                 if (Number(a[i], "duration") > 0 && Number(b[i], "duration") > 0 && Math.Abs(Number(a[i], "duration") - Number(b[i], "duration")) > .002) throw new MediaFailure("timing");
                 if (Math.Abs(Rotation(a[i]) - Rotation(b[i])) > .01 || Text(b[i], "pix_fmt") != PixelFormat(a[i], true)) throw new MediaFailure("validation");
+                var plan = AutoCompression.Plans(a[i])[0];
+                if (plan.Dolby && !(b[i]["side_data_list"] ?? new JArray()).Any(v => Text(v, "side_data_type").ToLowerInvariant().Contains("dovi"))) throw new MediaFailure("hdr-metadata");
+                foreach (var side in a[i]["side_data_list"] ?? new JArray()) {
+                    if (!new[] { "Mastering display metadata", "Content light level metadata" }.Contains(Text(side, "side_data_type"))) continue;
+                    var same = (b[i]["side_data_list"] ?? new JArray()).FirstOrDefault(v => Text(v, "side_data_type") == Text(side, "side_data_type"));
+                    if (same == null || ((JObject)side).Properties().Any(v => Text(side, v.Name) != Text(same, v.Name))) throw new MediaFailure("hdr-metadata");
+                }
             }
             a = Streams(source, "audio"); b = Streams(dest, "audio");
             if (a.Count != b.Count || Streams(source, "subtitle").Count != Streams(dest, "subtitle").Count) throw new MediaFailure("validation");
@@ -206,7 +203,7 @@ namespace Cmprs
 
         public CompressionResult Compress(string input, bool allow8Bit, CancellationToken token)
         {
-            var result = new CompressionResult(); string temporary = null;
+            var result = new CompressionResult(); string temporary = null, sampleFolder = null;
             try
             {
                 token.ThrowIfCancellationRequested(); input = Path.GetFullPath(input);
@@ -215,12 +212,51 @@ namespace Cmprs
                 Progress("inspecting", 0);
                 JObject source = Probe(input, token);
                 temporary = Path.Combine(file.DirectoryName, ".CMPRS-" + Guid.NewGuid().ToString("N") + ".mov");
-                var args = BuildArguments(source, input, temporary, allow8Bit);
+                var video = Streams(source, "video");
+                sampleFolder = Path.Combine(Path.GetTempPath(), "CMPRS-analysis-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(sampleFolder);
+                var selected = new List<VideoPlan>(); int count = video.Count(v => !Cover(v));
+                analyzing = true;
+                for (int i = 0; i < video.Count; i++) {
+                    if (Cover(video[i])) continue;
+                    analysisProgress = (double)selected.Count / Math.Max(1, count); Report("analyzing", 0);
+                    var plan = AutoCompression.Choose(input, video[i], i, Number(source["format"] ?? new JObject(), "duration"), sampleFolder,
+                        (tool, parameters, capture) => Run(tool == "ffmpeg" ? ffmpeg : ffprobe, parameters, token, capture, 0, 0),
+                        value => { analysisProgress = (selected.Count + value) / Math.Max(1, count); Report("analyzing", 0); }, token);
+                    selected.Add(plan);
+                }
+                analyzing = false;
+                var args = BuildArguments(source, input, temporary, true, selected);
                 var first = Streams(source, "video").First(s => !Cover(s));
                 Progress("encoding", 0);
-                Run(ffmpeg, args, token, false, Number(source["format"] ?? new JObject(), "duration"), Number(first, "nb_frames"));
+                try { Run(ffmpeg, args, token, false, Number(source["format"] ?? new JObject(), "duration"), Number(first, "nb_frames")); }
+                catch (MediaFailure) {
+                    token.ThrowIfCancellationRequested();
+                    if (!selected.Any(p => p.Dolby)) throw;
+                    try { File.Delete(temporary); } catch { }
+                    selected = selected.Select(p => p.Dolby ? new VideoPlan { Codec = "copy", Crf = 0, Pixel = Text(p.Stream, "pix_fmt"), Hdr = p.Hdr, Dolby = true, Stream = p.Stream } : p).ToList();
+                    args = BuildArguments(source, input, temporary, true, selected);
+                    Run(ffmpeg, args, token, false, Number(source["format"] ?? new JObject(), "duration"), Number(first, "nb_frames"));
+                }
                 Progress("verifying", .98);
-                JObject dest = Probe(temporary, token); Validate(source, dest);
+                JObject dest = Probe(temporary, token);
+                try { Validate(source, dest); }
+                catch (MediaFailure e) {
+                    if (e.Code == "hdr-metadata" && selected.Any(p => p.Dolby && p.Codec != "copy")) {
+                        File.Delete(temporary);
+                        selected = selected.Select(p => p.Dolby ? new VideoPlan { Codec = "copy", Crf = 0, Pixel = Text(p.Stream, "pix_fmt"), Hdr = p.Hdr, Dolby = true, Stream = p.Stream } : p).ToList();
+                        args = BuildArguments(source, input, temporary, true, selected);
+                        Run(ffmpeg, args, token, false, Number(source["format"] ?? new JObject(), "duration"), Number(first, "nb_frames"));
+                        dest = Probe(temporary, token); Validate(source, dest);
+                    } else {
+                    if (e.Code != "timing") throw;
+                    File.Delete(temporary);
+                    var retry = new List<string>(args); int pos = retry.IndexOf("-movflags");
+                    for (int i = 0; i < video.Count; i++) if (!Cover(video[i])) { retry.InsertRange(pos, new[] { "-bf:v:" + i, "0" }); pos += 2; }
+                    Run(ffmpeg, retry, token, false, Number(source["format"] ?? new JObject(), "duration"), Number(first, "nb_frames"));
+                    dest = Probe(temporary, token); Validate(source, dest);
+                    }
+                }
                 result.OutputBytes = new FileInfo(temporary).Length;
                 if (result.OutputBytes <= 0) throw new MediaFailure("empty");
                 if (result.OutputBytes >= result.InputBytes) { result.Status = "skipped"; result.Message = "larger"; return result; }
@@ -241,7 +277,7 @@ namespace Cmprs
             catch (UnauthorizedAccessException) { result.Status = "error"; result.Message = "permission"; return result; }
             catch (IOException) { result.Status = "error"; result.Message = "io"; return result; }
             catch (Exception) { result.Status = "error"; result.Message = "unexpected"; return result; }
-            finally { if (temporary != null) { try { File.Delete(temporary); } catch { } } }
+            finally { analyzing = false; if (temporary != null) { try { File.Delete(temporary); } catch { } } if (sampleFolder != null) { try { Directory.Delete(sampleFolder, true); } catch { } } }
         }
     }
 }

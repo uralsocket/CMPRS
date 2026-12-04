@@ -20,7 +20,10 @@ private func local(_ en: String, _ ru: String) -> String { Bundle.main.preferred
         guard task.terminationStatus == 0 else { throw SetupFailure(text: String(decoding: output.suffix(3000), as: UTF8.self)) }
     }
     static func verify(_ url: URL) throws {
-        try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--all-architectures", "-R", "=anchor apple generic and certificate leaf[subject.OU] = \"XPPNSDA36S\" and identifier \"com.glebkaravaev.cmprs\"", url.path])
+        let requirementURL = Bundle.main.resourceURL!.appendingPathComponent("PayloadRequirement.txt")
+        let requirement = try String(contentsOf: requirementURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !requirement.isEmpty else { throw SetupFailure(text: "Missing payload signature requirement.") }
+        try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--all-architectures", "-R", "=" + requirement, url.path])
     }
     static func enableFinderService() throws {
         let domain = "pbs" as CFString, key = "NSServicesStatus" as CFString
@@ -42,7 +45,7 @@ private func local(_ en: String, _ ru: String) -> String { Bundle.main.preferred
         window.title = local("Install CMPRS", "Установить CMPRS"); window.titlebarAppearsTransparent = true; window.isReleasedWhenClosed = false; window.delegate = self
         window.backgroundColor = NSColor(srgbRed: 221/255, green: 214/255, blue: 199/255, alpha: 1); window.appearance = NSAppearance(named: .aqua)
         let title = NSTextField(labelWithString: "CMPRS / SETUP"); title.font = .monospacedSystemFont(ofSize: 25, weight: .bold)
-        body = NSTextField(wrappingLabelWithString: local("Install CMPRS and its Finder action.\n\nSelect videos → CMPRS — Compress video.\nIronclad compression. Always MOV.\n\nFor your account. No administrator password.", "Установить CMPRS и действие Finder.\n\nВыбери видео → CMPRS — Сжать видео.\nСжатие Ironclad. Всегда MOV.\n\nДля твоего аккаунта. Без пароля администратора."))
+        body = NSTextField(wrappingLabelWithString: local("Install CMPRS and its Finder action.\n\nSelect videos → CMPRS — Compress video.\nAutomatic compression. Always MOV.\n\nFor your account. No administrator password.", "Установить CMPRS и действие Finder.\n\nВыбери видео → CMPRS — Сжать видео.\nАвтоматическое сжатие. Всегда MOV.\n\nДля твоего аккаунта. Без пароля администратора."))
         body.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         button = NSButton(title: local("Install CMPRS", "Установить CMPRS"), target: self, action: #selector(install)); button.bezelStyle = .rounded; button.controlSize = .large; button.keyEquivalent = "\r"
         spinner = NSProgressIndicator(); spinner.style = .spinning; spinner.isDisplayedWhenStopped = false

@@ -30,7 +30,7 @@ namespace Cmprs
         readonly System.Windows.Forms.Timer stateTimer = new System.Windows.Forms.Timer { Interval = 100 };
         string stage = "queued", notice;
         double progress;
-        bool working, cancelling, finished, ready, dirty, closing, allow8Bit;
+        bool working, cancelling, finished, ready, dirty, closing;
         string profile;
 
         public MainForm(string[] paths)
@@ -135,13 +135,7 @@ namespace Cmprs
                         if (closing || IsDisposed) return;
                         try { BeginInvoke(new Action(() => { if (new[] { "ok", "error", "skipped", "cancelled" }.Contains(activeJob.status)) return; activeJob.status = s == "complete" ? "verifying" : s; stage = activeJob.status; progress = (files.Count(f => f.status == "ok" || f.status == "error" || f.status == "skipped") + p) / Math.Max(1, files.Count); dirty = true; })); } catch (InvalidOperationException) { }
                     };
-                    CompressionResult result = await Task.Run(() => engine.Compress(activeJob.Path, allow8Bit, cancellation.Token));
-                    if (result.Status == "needs-consent" && !cancellation.IsCancellationRequested)
-                    {
-                        var answer = MessageBox.Show(this, Program.Local("Convert 10/12-bit video to 8-bit 4:2:0 for compatible H.264? Resolution and frame timing stay unchanged. Applies to this batch only.\n\nYes: convert. No: skip this file.", "Перевести 10/12-битное видео в 8 бит 4:2:0 для совместимого H.264? Разрешение и тайминг кадров сохранятся. Только для этой очереди.\n\nДа: перевести. Нет: пропустить файл."), "CMPRS", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-                        if (answer == DialogResult.Yes) { allow8Bit = true; result = await Task.Run(() => engine.Compress(activeJob.Path, true, cancellation.Token)); }
-                        else { result.Status = "skipped"; result.Message = "depth-declined"; }
-                    }
+                    CompressionResult result = await Task.Run(() => engine.Compress(activeJob.Path, true, cancellation.Token));
                     job.status = result.Status; job.outputBytes = result.OutputBytes > 0 ? (long?)result.OutputBytes : null; job.message = Message(result.Message);
                     if (job.status != "cancelled") progress = (double)files.Count(f => f.status == "ok" || f.status == "error" || f.status == "skipped") / files.Count;
                     Emit();
@@ -166,8 +160,10 @@ namespace Cmprs
                 case "larger": return Program.Local("File size did not decrease. No additional copy saved.", "Размер не уменьшился. Дополнительная копия не сохранена.");
                 case "depth-declined": return Program.Local("8-bit conversion was not allowed. Original unchanged.", "Переход в 8 бит не разрешён. Оригинал не изменён.");
                 case "probe-timeout": case "encode-timeout": return Program.Local("Processing stopped making progress. Original unchanged.", "Обработка перестала продвигаться. Оригинал не изменён.");
+                case "hdr-metadata": return Program.Local("HDR metadata could not be preserved. Original unchanged.", "Не удалось сохранить метаданные HDR. Оригинал сохранён.");
+                case "quality": return Program.Local("Unable to compare sample quality. Original unchanged.", "Не удалось сравнить качество пробного сжатия. Оригинал сохранён.");
                 case "validation": case "timing": return Program.Local("The result did not preserve source parameters. No copy saved.", "Результат не сохранил параметры исходника. Копия не сохранена.");
-                case "odd": return Program.Local("Odd dimensions cannot be preserved in compatible H.264. Original unchanged.", "Нечётные размеры нельзя сохранить в совместимом H.264. Оригинал не изменён.");
+                case "odd": return Program.Local("Odd dimensions cannot be preserved in compatible H.264/HEVC. Original unchanged.", "Нечётные размеры нельзя сохранить в совместимом H.264/HEVC. Оригинал не изменён.");
                 case "subtitles": return Program.Local("These subtitles cannot be preserved in MOV. Original unchanged.", "Эти субтитры нельзя сохранить в MOV. Оригинал не изменён.");
                 case "permission": return Program.Local("No access to the source folder. Original unchanged.", "Нет доступа к папке исходника. Оригинал не изменён.");
                 case "pixel": return Program.Local("Unsupported pixel format. Original unchanged.", "Неподдерживаемый пиксельный формат. Оригинал не изменён.");

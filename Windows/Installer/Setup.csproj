@@ -5,7 +5,7 @@
   <AssemblyName Condition="'$(Uninstaller)' == 'true'">Uninstall</AssemblyName>
   <DefineConstants Condition="'$(Uninstaller)' != 'true'">INSTALLER</DefineConstants>
   <ApplicationIcon>../Dependencies/cmprs.ico</ApplicationIcon><ApplicationManifest>../App/app.manifest</ApplicationManifest>
-  <Version>2.0.1</Version><Company>Gleb Karavaev</Company><Product>CMPRS</Product><DebugType>none</DebugType>
+  <Version>2.1.0</Version><Company>Gleb Karavaev</Company><Product>CMPRS</Product><DebugType>none</DebugType>
   <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
  </PropertyGroup>
  <ItemGroup>

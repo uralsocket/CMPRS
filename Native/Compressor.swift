@@ -1,8 +1,8 @@
 import Foundation
 import Darwin
 
-// Ironclad quality=100: compressO ffmpeg.rs, CRF = 24, preset = slow.
-// Compatible 4:2:0 output; reducing source bit depth requires explicit consent.
+// Adaptive encoding uses Ironclad x264 CRF24/slow as its 8-bit quality reference.
+// Compatible 4:2:0 output; 10-bit sources remain 10-bit HEVC.
 struct JobResult: Codable {
     let input: String
     let status: String
@@ -12,8 +12,6 @@ struct JobResult: Codable {
     let outputBytes: Int64
 }
 
-struct DepthConsentRequired: Error {}
-
 struct Failure: LocalizedError {
     let message: String
     var errorDescription: String? { localizedEngineMessage(message) }
@@ -21,7 +19,11 @@ struct Failure: LocalizedError {
 
 final class Compressor: @unchecked Sendable {
     let bin: URL
-    var allow8Bit = false
+    let outputDirectory: URL?
+    private(set) var selectedProfiles: [String] = []
+    var allow8Bit = false // Legacy request field; adaptive mode never reduces 10-bit to 8-bit.
+    private var analyzing = false
+    private var analysisProgress = 0.0
     private let lock = NSLock()
     private var child: Process?
     private var cancelled = false
@@ -30,7 +32,8 @@ final class Compressor: @unchecked Sendable {
     let probeIdleLimit: TimeInterval
     let encodeIdleLimit: TimeInterval
 
-    init(bin: URL? = nil, probeIdleLimit: TimeInterval = 60, encodeIdleLimit: TimeInterval = 300) {
+    init(bin: URL? = nil, probeIdleLimit: TimeInterval = 60, encodeIdleLimit: TimeInterval = 300, outputDirectory: URL? = nil) {
+        self.outputDirectory = outputDirectory
         self.bin = bin ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/bin")
         self.probeIdleLimit = probeIdleLimit
         self.encodeIdleLimit = encodeIdleLimit
@@ -49,19 +52,38 @@ final class Compressor: @unchecked Sendable {
         if let process, process.isRunning { process.terminate() }
     }
 
-    private func run(_ tool: String, _ args: [String], duration: Double = 0, frameCount: Double = 0) throws -> Data {
+    private func run(_ tool: String, _ args: [String], duration: Double = 0, frameCount: Double = 0, capture: Bool = false) throws -> Data {
         try MemoryProcess.run(binary: bin.appendingPathComponent(tool), arguments: args,
             cancelled: { self.isCancelled }, idleLimit: tool == "ffprobe" ? probeIdleLimit : encodeIdleLimit,
-            isProbe: tool == "ffprobe", duration: duration, frameCount: frameCount,
+            isProbe: tool == "ffprobe" || capture, duration: duration, frameCount: frameCount,
             childChanged: { process in self.lock.lock(); self.child = process; self.lock.unlock() },
-            event: event)
+            event: { text, fraction in
+                self.event(self.analyzing ? "analyzing" : text, self.analyzing ? self.analysisProgress * 0.12 : tool == "ffmpeg" && !capture ? 0.12 + max(0, fraction) * 0.85 : fraction)
+            })
     }
 
     private func probe(_ url: URL) throws -> [String: Any] {
         let data = try run("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-show_chapters", "-of", "json", url.path])
-        guard let info = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        guard var info = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw Failure(message: "Не удалось прочитать параметры файла")
         }
+        var all = info["streams"] as? [[String: Any]] ?? []
+        var videoIndex = 0
+        for index in all.indices where text(all[index], "codec_type") == "video" {
+            defer { videoIndex += 1 }
+            guard ["smpte2084", "arib-std-b67"].contains(text(all[index], "color_transfer")) else { continue }
+            let frames = try run("ffprobe", ["-v", "error", "-read_intervals", "%+#16", "-select_streams", "v:\(videoIndex)", "-show_frames", "-show_entries", "frame=side_data_list", "-of", "json", url.path])
+            let document = try JSONSerialization.jsonObject(with: frames) as? [String: Any] ?? [:]
+            let first = (document["frames"] as? [[String: Any]] ?? []).first ?? [:]
+            let hdr = (first["side_data_list"] as? [[String: Any]] ?? []).filter { data in
+                let type = text(data, "side_data_type").lowercased()
+                return type.contains("mastering display") || type.contains("content light") || type.contains("smpte2094")
+            }
+            var side = all[index]["side_data_list"] as? [[String: Any]] ?? []
+            for value in hdr where !side.contains(where: { text($0, "side_data_type") == text(value, "side_data_type") }) { side.append(value) }
+            all[index]["side_data_list"] = side
+        }
+        info["streams"] = all
         return info
     }
 
@@ -82,32 +104,12 @@ final class Compressor: @unchecked Sendable {
         (s["disposition"] as? [String: Any])?["attached_pic"] as? Int == 1
     }
 
-    private func pixelFormat(_ s: [String: Any]) throws -> (String, String) {
-        let pixel = text(s, "pix_fmt")
-        let side = s["side_data_list"] as? [[String: Any]] ?? []
-        let transfer = text(s, "color_transfer")
-        if transfer == "smpte2084" || transfer == "arib-std-b67" || side.contains(where: {
-            let type = String(describing: $0["side_data_type"] ?? "").lowercased()
-            return type.contains("dovi") || type.contains("mastering") || type.contains("content light") || type.contains("hdr")
-        }) {
-            throw Failure(message: "HDR / Dolby Vision: Ironclad H.264 не сохраняет все HDR-метаданные. Файл пропущен без изменения.")
-        }
-        if pixel.hasPrefix("yuva") || pixel.hasPrefix("gbrap") || ["rgba", "bgra", "argb", "abgr", "ya8", "ya16le"].contains(pixel) ||
-            (s["tags"] as? [String: Any])?["alpha_mode"] != nil {
-            throw Failure(message: "Видео с прозрачностью: Ironclad H.264 не поддерживает alpha. Файл пропущен без изменения.")
-        }
-        let supported = ["yuv420p", "yuvj420p", "yuv422p", "yuvj422p", "yuv444p", "yuvj444p", "yuv420p10le", "yuv422p10le", "yuv444p10le", "yuv444p12le", "yuv422p12le", "gray", "gray10le", "nv12", "nv16", "p010le", "p012le", "rgb24", "bgr24", "gbrp", "gbrp10le", "gbrp12le"]
-        guard supported.contains(pixel) else { throw Failure(message: "Unsupported source pixel format: \(pixel). Original unchanged.") }
-        let highDepth = pixel.contains("10") || pixel.contains("12") || pixel.contains("16") && pixel != "nv16"
-        if highDepth && !allow8Bit { throw DepthConsentRequired() }
-        return (text(s, "color_range") == "pc" ? "yuvj420p" : "yuv420p", "libx264")
-    }
-
-    private func validate(_ source: [String: Any], _ dest: [String: Any]) throws {
+    private func validate(_ source: [String: Any], _ dest: [String: Any], plans: [VideoPlan]) throws {
         let sv = streams(source, "video").filter { !isCover($0) }
         let dv = streams(dest, "video").filter { !isCover($0) }
         guard sv.count == dv.count else { throw Failure(message: "Проверка: изменилось количество видеодорожек") }
-        for (a, b) in zip(sv, dv) {
+        for (index, pair) in zip(sv, dv).enumerated() {
+            let (a, b) = pair
             for key in ["width", "height", "sample_aspect_ratio", "color_space", "color_transfer", "color_primaries", "color_range"] {
                 let original = text(a, key)
                 if !original.isEmpty && original != "unknown" && original != "N/A" && original != text(b, key) {
@@ -131,7 +133,7 @@ final class Compressor: @unchecked Sendable {
             if let x = Double(text(a, "duration")), let y = Double(text(b, "duration")), abs(x-y) > 0.002 {
                 throw Failure(message: "Проверка: изменилась длительность видеодорожки (\(x) → \(y))")
             }
-            let sourcePixel = try pixelFormat(a).0
+            let sourcePixel = plans[index].pixel
             if text(b, "pix_fmt") != sourcePixel && !(sourcePixel == "rgb24" && text(b, "pix_fmt") == "gbrp") {
                 throw Failure(message: "Проверка: изменился пиксельный формат (\(sourcePixel) → \(text(b, "pix_fmt")))")
             }
@@ -140,6 +142,16 @@ final class Compressor: @unchecked Sendable {
                 return side.compactMap { $0["rotation"] as? NSNumber }.first?.doubleValue ?? 0
             }
             if abs(rotation(a) - rotation(b)) > 0.01 { throw Failure(message: "Проверка: изменилась ориентация видео") }
+            if plans[index].dolby {
+                let side = b["side_data_list"] as? [[String: Any]] ?? []
+                guard side.contains(where: { text($0, "side_data_type").lowercased().contains("dovi") }) else { throw Failure(message: "Dolby Vision metadata was not preserved. Original unchanged.") }
+            }
+            let sourceSide = a["side_data_list"] as? [[String: Any]] ?? []
+            let destSide = b["side_data_list"] as? [[String: Any]] ?? []
+            for data in sourceSide where ["Mastering display metadata", "Content light level metadata"].contains(text(data, "side_data_type")) {
+                guard let same = destSide.first(where: { text($0, "side_data_type") == text(data, "side_data_type") }) else { throw Failure(message: "HDR metadata was not preserved. Original unchanged.") }
+                for key in data.keys where key != "side_data_type" { if text(data, key) != text(same, key) { throw Failure(message: "HDR metadata was not preserved. Original unchanged.") } }
+            }
         }
         let sa = streams(source, "audio"), da = streams(dest, "audio")
         if sa.count != da.count { throw Failure(message: "Проверка: изменилось количество аудиодорожек") }
@@ -156,7 +168,8 @@ final class Compressor: @unchecked Sendable {
     func compress(_ input: String) -> JobResult {
         let url = URL(fileURLWithPath: input).standardizedFileURL
         let originalSize = bytes(url)
-        let temporary = url.deletingLastPathComponent().appendingPathComponent(".CMPRS-\(UUID().uuidString).mov")
+        let folder = outputDirectory ?? url.deletingLastPathComponent()
+        let temporary = folder.appendingPathComponent(".CMPRS-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: temporary) }
         do {
             if isCancelled { throw Failure(message: "Отменено") }
@@ -172,29 +185,32 @@ final class Compressor: @unchecked Sendable {
             let duration = Double(text(format, "duration")) ?? 0
             let mainVideo = video.first { !isCover($0) } ?? [:]
             let frameCount = Double(text(mainVideo, "nb_frames")) ?? 0
-            var args = ["-hide_banner", "-nostdin", "-n", "-loglevel", "error", "-xerror", "-noautorotate", "-i", url.path,
-                        "-map", "0", "-map_metadata", "0", "-map_chapters", "0", "-copy_unknown", "-c", "copy"]
-            for (i, v) in video.enumerated() where !isCover(v) {
-                let (pixel, codec) = try pixelFormat(v)
-                if (pixel.contains("420") && ((v["width"] as? Int ?? 0) % 2 != 0 || (v["height"] as? Int ?? 0) % 2 != 0)) ||
-                    (pixel.contains("422") && (v["width"] as? Int ?? 0) % 2 != 0) {
-                    throw Failure(message: "Нечётные размеры нельзя сохранить с исходной субдискретизацией в H.264")
-                }
-                args += ["-c:v:\(i)", codec, "-crf:v:\(i)", "24", "-preset:v:\(i)", "slow", "-b:v:\(i)", "0",
-                         "-pix_fmt:v:\(i)", pixel, "-fps_mode:v:\(i)", "passthrough", "-enc_time_base:v:\(i)", "-1"]
-                for (key, option) in [("color_range", "color_range"), ("color_space", "colorspace"), ("color_transfer", "color_trc"), ("color_primaries", "color_primaries")] {
-                    let value = text(v, key)
-                    if !value.isEmpty && value != "unknown" { args += ["-\(option):v:\(i)", value == "gbr" && key == "color_space" ? "rgb" : value] }
-                }
-                let range = text(v, "color_range")
-                if range == "tv" || range == "pc" {
-                    args += ["-bsf:v:\(i)", "h264_metadata=video_full_range_flag=\(range == "pc" ? 1 : 0)"]
-                }
-                let field = text(v, "field_order")
-                if ["tt", "bb", "tb", "bt"].contains(field) {
-                    args += ["-flags:v:\(i)", "+ilme+ildct", "-x264-params:v:\(i)", ["tt", "bt"].contains(field) ? "tff=1" : "bff=1"]
-                }
+            let sampleFolder = FileManager.default.temporaryDirectory.appendingPathComponent("CMPRS-analysis-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: sampleFolder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: sampleFolder) }
+            let actualVideos = video.filter { !isCover($0) }
+            var selected: [VideoPlan] = []
+            analyzing = true
+            defer { analyzing = false }
+            for (index, v) in video.enumerated() where !isCover(v) {
+                analysisProgress = Double(selected.count) / Double(actualVideos.count)
+                event("analyzing", analysisProgress * 0.12)
+                let plan = try AutoCompression.choose(url, stream: v, index: index, duration: duration, folder: sampleFolder,
+                    run: { tool, args, capture in try self.run(tool, args, capture: capture) },
+                    progress: { value in self.analysisProgress = (Double(selected.count) + value) / Double(actualVideos.count) },
+                    cancelled: { self.isCancelled })
+                selected.append(plan)
+                selectedProfiles.append("\(plan.codec) CRF \(plan.crf) \(plan.pixel)")
             }
+            analyzing = false
+            func arguments(_ noBFrames: Bool) -> [String] {
+                var args = ["-hide_banner", "-nostdin", "-n", "-loglevel", "error", "-xerror", "-noautorotate", "-i", url.path,
+                    "-map", "0", "-map_metadata", "0", "-map_chapters", "0", "-copy_unknown", "-c", "copy"]
+                var actual = 0
+                for (i, v) in video.enumerated() where !isCover(v) { args += selected[actual].arguments(i, noBFrames: noBFrames); actual += 1 }
+                return args
+            }
+            var args = arguments(false)
             for (i, a) in streams(source, "audio").enumerated() where text(a, "codec_name") != "aac" {
                 let channels = max(1, Int(text(a, "channels")) ?? 2)
                 args += ["-c:a:\(i)", "aac", "-b:a:\(i)", "\(min(512, channels * 96))k"]
@@ -203,11 +219,43 @@ final class Compressor: @unchecked Sendable {
                 throw Failure(message: "Исходные субтитры нельзя без изменений поместить в MOV. Файл пропущен.")
             }
             args += ["-movflags", "+faststart+use_metadata_tags", "-progress", "pipe:1", "-nostats", "-f", "mov", temporary.path]
+            let prefixCount = arguments(false).count
+            let commonTail = Array(args.dropFirst(prefixCount))
             event("Подготовка кадров…", -1)
-            _ = try run("ffmpeg", args, duration: duration, frameCount: frameCount)
+            do { _ = try run("ffmpeg", args, duration: duration, frameCount: frameCount) }
+            catch {
+                guard !isCancelled, selected.contains(where: { $0.dolby }) else { throw error }
+                try? FileManager.default.removeItem(at: temporary)
+                selected = selected.map { plan in plan.dolby ? VideoPlan(codec: "copy", crf: 0, pixel: text(plan.stream, "pix_fmt"), hdr: plan.hdr, dolby: true, stream: plan.stream) : plan }
+                args = arguments(false) + commonTail
+                _ = try run("ffmpeg", args, duration: duration, frameCount: frameCount)
+            }
             event("Проверка результата…", 0.98)
-            let destination = try probe(temporary)
-            try validate(source, destination)
+            var destination = try probe(temporary)
+            do { try validate(source, destination, plans: selected) }
+            catch {
+                let detail = (error as? Failure)?.message ?? ""
+                if selected.contains(where: { $0.dolby && $0.codec != "copy" }) && detail.contains("metadata") {
+                    try FileManager.default.removeItem(at: temporary)
+                    selected = selected.map { plan in plan.dolby ? VideoPlan(codec: "copy", crf: 0, pixel: text(plan.stream, "pix_fmt"), hdr: plan.hdr, dolby: true, stream: plan.stream) : plan }
+                    args = arguments(false) + commonTail
+                    _ = try run("ffmpeg", args, duration: duration, frameCount: frameCount)
+                    destination = try probe(temporary)
+                    try validate(source, destination, plans: selected)
+                } else {
+                guard detail.contains("длительность") || detail.contains("число кадров") else { throw error }
+                // Some VFR MOV sources need a non-reordering encoder to preserve their final frame.
+                try FileManager.default.removeItem(at: temporary)
+                var retry = args
+                var extra: [String] = []
+                for (i, v) in video.enumerated() where !isCover(v) { extra += ["-bf:v:\(i)", "0"] }
+                retry.insert(contentsOf: extra, at: retry.firstIndex(of: "-movflags")!)
+                event("Сжатие…", 0.12)
+                _ = try run("ffmpeg", retry, duration: duration, frameCount: frameCount)
+                destination = try probe(temporary)
+                try validate(source, destination, plans: selected)
+                }
+            }
             let size = bytes(temporary)
             guard size > 0 else { throw Failure(message: "Результат пуст") }
             if size >= originalSize {
@@ -220,7 +268,7 @@ final class Compressor: @unchecked Sendable {
             var final: URL
             while true {
                 let name = base + (suffix == 1 ? "" : " (\(suffix))") + ".mov"
-                final = url.deletingLastPathComponent().appendingPathComponent(name)
+                final = folder.appendingPathComponent(name)
                 // Atomic publication: no existing file can be overwritten, even by another batch.
                 if renameatx_np(AT_FDCWD, temporary.path, AT_FDCWD, final.path, UInt32(RENAME_EXCL)) == 0 { break }
                 if errno == EEXIST { suffix += 1; continue }
@@ -230,8 +278,6 @@ final class Compressor: @unchecked Sendable {
             let saving = Int((1 - Double(size) / Double(originalSize)) * 100)
             return JobResult(input: url.path, status: "ok", output: final.path,
                 message: "−\(saving)% · \(final.lastPathComponent)", originalBytes: originalSize, outputBytes: size)
-        } catch is DepthConsentRequired {
-            return JobResult(input: url.path, status: "needs-consent", output: nil, message: "8-bit conversion is required for broad H.264 playback.", originalBytes: originalSize, outputBytes: 0)
         } catch {
             return JobResult(input: url.path, status: isCancelled ? "cancelled" : "error", output: nil,
                 message: error.localizedDescription, originalBytes: originalSize, outputBytes: 0)
@@ -242,6 +288,10 @@ final class Compressor: @unchecked Sendable {
 func localizedEngineMessage(_ message: String) -> String {
     let russian = Bundle.main.preferredLocalizations.first == "ru"
     let replacements: [(String, String)] = russian ? [
+        ("Odd dimensions cannot be preserved in compatible H.264/HEVC. Original unchanged.", "Нечётные размеры нельзя сохранить в совместимом H.264/HEVC. Оригинал сохранён."),
+        ("Unable to measure sample quality.", "Не удалось оценить качество пробного сжатия."),
+        ("HDR metadata was not preserved. Original unchanged.", "Не удалось сохранить метаданные HDR. Оригинал сохранён."),
+        ("Dolby Vision metadata was not preserved. Original unchanged.", "Не удалось сохранить метаданные Dolby Vision. Оригинал сохранён."),
         ("Cancelled.", "Отменено"),
         ("Unable to read this video. Original unchanged.", "Не удалось прочитать видео. Оригинал сохранён."),
         ("Unable to compress this video (encoder code ", "Не удалось сжать видео (код "),

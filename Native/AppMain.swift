@@ -222,28 +222,10 @@ final class NativeApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScri
                 do {
                     var result = try worker.run(url, mode: selectedMode, container: selectedContainer, allow8Bit: consent) { [self] event in
                         DispatchQueue.main.async { [self] in
-                            if let value = event.stage, ["inspecting", "encoding", "verifying"].contains(value) { files[index].status = value; stage = value }
+                            if let value = event.stage, ["inspecting", "analyzing", "encoding", "verifying"].contains(value) { files[index].status = value; stage = value }
                             if let value = event.progress, event.type != "result" { progress = (Double(index) + min(0.999, max(0, value))) / Double(urls.count) }
                             emit()
                         }
-                    }
-                    if result.status == "needs-consent", !worker.isCancelled {
-                        var approved = false
-                        DispatchQueue.main.sync { [self] in
-                            let alert = NSAlert(); alert.messageText = self.local("Convert 10/12-bit video to compatible H.264?", "Перевести 10/12-битное видео в совместимый H.264?")
-                            alert.informativeText = self.local("8-bit 4:2:0 plays broadly on Mac, iPhone and Windows. Resolution and frame timing stay unchanged. Applies to this batch only.", "8 бит 4:2:0 подходит для Mac, iPhone и Windows. Разрешение и тайминг кадров сохранятся. Только для этой очереди.")
-                            alert.addButton(withTitle: self.local("Convert to 8-bit", "Перевести в 8 бит")); alert.addButton(withTitle: self.local("Skip this file", "Пропустить файл"))
-                            approved = alert.runModal() == .alertFirstButtonReturn
-                        }
-                        if approved && !worker.isCancelled {
-                            consent = true
-                            result = try worker.run(url, mode: selectedMode, container: selectedContainer, allow8Bit: true) { [self] event in
-                                DispatchQueue.main.async { [self] in
-                                    if let value = event.stage { files[index].status = value; stage = value }
-                                    if let value = event.progress { progress = (Double(index) + min(0.999, max(0, value))) / Double(urls.count) }; emit()
-                                }
-                            }
-                        } else { result.status = worker.isCancelled ? "cancelled" : "skipped"; result.message = self.local("8-bit conversion was not allowed. Original unchanged.", "Переход в 8 бит не разрешён. Оригинал сохранён.") }
                     }
                     let completedResult = result
                     DispatchQueue.main.async { [self] in
@@ -260,7 +242,7 @@ final class NativeApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScri
                 }
             }
             DispatchQueue.main.async { [self] in
-                for index in files.indices where ["queued", "inspecting", "encoding", "verifying"].contains(files[index].status) { files[index].status = worker.isCancelled ? "cancelled" : "error" }
+                for index in files.indices where ["queued", "inspecting", "analyzing", "encoding", "verifying"].contains(files[index].status) { files[index].status = worker.isCancelled ? "cancelled" : "error" }
                 working = false; finished = true; cancelling = false; stage = worker.isCancelled ? "cancelled" : "done"
                 if !worker.isCancelled { progress = 1 }; permissions.release(); runner = nil; emit()
                 if quitting { NSApp.reply(toApplicationShouldTerminate: true) }
@@ -276,7 +258,7 @@ final class NativeApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScri
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool { NSApp.terminate(nil); return false }
 
-    @objc private func about() { NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "CMPRS", .applicationVersion: "2.0.0", .credits: NSAttributedString(string: "Ironclad / x264 CRF 24 slow · React interface\nAll processing stays on your Mac.\n© 2026 Gleb Karavaev")]) }
+    @objc private func about() { NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "CMPRS", .applicationVersion: "2.1.0", .credits: NSAttributedString(string: "Adaptive compression / x264 + x265 · React interface\nAll processing stays on your Mac.\n© 2026 Gleb Karavaev")]) }
     @objc private func forget() { guard !working && !preparing else { return }; permissions.forget(); message = local("Saved folder permissions cleared.", "Сохранённые разрешения на папки очищены."); emit() }
 }
 

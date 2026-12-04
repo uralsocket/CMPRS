@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the compact React app with the bundled GPL FFmpeg/x264 engine."""
+"""Build the compact React app with the bundled GPL FFmpeg/x264/x265 engine."""
 from pathlib import Path
 import argparse,subprocess,shutil,plistlib,os
 p=argparse.ArgumentParser();p.add_argument('--identity',default='-');p.add_argument('--arch',choices=['universal','arm64','x86_64'],default='arm64');p.add_argument('--output-dir',default='Build');a=p.parse_args()
@@ -22,11 +22,11 @@ for name in ['ffmpeg','ffprobe']:
  assert all(arch in available for arch in archs),f'{name} needs architectures: {archs}, available: {available}'
  (res/'bin').mkdir(exist_ok=True)
  shutil.copy2(source,res/'bin'/name)
-compile('CMPRS',['Media.swift','MemoryProcess.swift','Compressor.swift','EngineRunner.swift','FinderRequest.swift','AppMain.swift'],mac/'CMPRS')
+compile('CMPRS',['Media.swift','MemoryProcess.swift','Compressor.swift','AutoCompression.swift','EngineRunner.swift','FinderRequest.swift','AppMain.swift'],mac/'CMPRS')
 ui=r/'UI/dist';assert (ui/'app.js').exists(),'Run the UI build first.'
 shutil.copytree(ui,res/'UI',dirs_exist_ok=True)
 icon=r/'Resources/CMPRS-Eye.icns';shutil.copy2(icon,res/'CMPRS-Eye.icns')
-manifest={'CFBundleDevelopmentRegion':'en','CFBundleLocalizations':['en','ru'],'CFBundleDisplayName':'CMPRS','CFBundleName':'CMPRS','CFBundleIdentifier':'com.glebkaravaev.cmprs','CFBundleExecutable':'CMPRS','CFBundlePackageType':'APPL','CFBundleShortVersionString':'2.0.0','CFBundleVersion':'15','CFBundleIconFile':'CMPRS-Eye.icns','LSMinimumSystemVersion':'13.0','LSApplicationCategoryType':'public.app-category.video','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication','NSHumanReadableCopyright':'© 2026 Gleb Karavaev. AGPL-3.0-or-later. FFmpeg/x264: GPL. React: MIT.','CFBundleDocumentTypes':[{'CFBundleTypeName':'Video','CFBundleTypeRole':'Viewer','LSHandlerRank':'Alternate','LSItemContentTypes':['public.movie','public.video']},{'CFBundleTypeName':'CMPRS Finder Request','CFBundleTypeRole':'Viewer','LSHandlerRank':'Owner','LSItemContentTypes':['com.glebkaravaev.cmprs.request']}],'UTImportedTypeDeclarations':[{'UTTypeIdentifier':'com.glebkaravaev.cmprs.request','UTTypeDescription':'CMPRS Finder Request','UTTypeConformsTo':['public.data'],'UTTypeTagSpecification':{'public.filename-extension':['cmprsrequest']}}]}
+manifest={'CFBundleDevelopmentRegion':'en','CFBundleLocalizations':['en','ru'],'CFBundleDisplayName':'CMPRS','CFBundleName':'CMPRS','CFBundleIdentifier':'com.glebkaravaev.cmprs','CFBundleExecutable':'CMPRS','CFBundlePackageType':'APPL','CFBundleShortVersionString':'2.1.0','CFBundleVersion':'16','CFBundleIconFile':'CMPRS-Eye.icns','LSMinimumSystemVersion':'13.0','LSApplicationCategoryType':'public.app-category.video','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication','NSHumanReadableCopyright':'© 2026 Gleb Karavaev. AGPL-3.0-or-later. FFmpeg/x264/x265: GPL. React: MIT.','CFBundleDocumentTypes':[{'CFBundleTypeName':'Video','CFBundleTypeRole':'Viewer','LSHandlerRank':'Alternate','LSItemContentTypes':['public.movie','public.video']},{'CFBundleTypeName':'CMPRS Finder Request','CFBundleTypeRole':'Viewer','LSHandlerRank':'Owner','LSItemContentTypes':['com.glebkaravaev.cmprs.request']}],'UTImportedTypeDeclarations':[{'UTTypeIdentifier':'com.glebkaravaev.cmprs.request','UTTypeDescription':'CMPRS Finder Request','UTTypeConformsTo':['public.data'],'UTTypeTagSpecification':{'public.filename-extension':['cmprsrequest']}}]}
 manifest['NSServices']=[{'NSMenuItem':{'default':'CMPRS — Compress video'},'NSMessage':'compressSelection','NSPortName':'CMPRS','NSRequiredContext':{},'NSRestricted':False,'NSSendFileTypes':['public.movie','public.video'],'NSSendTypes':['public.file-url','NSFilenamesPboardType'],'NSTimeout':'30000'}]
 for language,title in [('en','CMPRS — Compress video'),('ru','CMPRS — Сжать видео')]:
  local=res/(language+'.lproj');local.mkdir(exist_ok=True)

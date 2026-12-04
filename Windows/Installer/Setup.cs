@@ -137,7 +137,7 @@ namespace Cmprs.Setup
             MakeShortcut(Shortcut, exe); MakeShortcut(SendTo, exe);
             using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
-                key.SetValue("DisplayName", "CMPRS"); key.SetValue("DisplayVersion", "2.0.1"); key.SetValue("Publisher", "Gleb Karavaev");
+                key.SetValue("DisplayName", "CMPRS"); key.SetValue("DisplayVersion", "2.1.0"); key.SetValue("Publisher", "Gleb Karavaev");
                 key.SetValue("InstallLocation", Dest); key.SetValue("DisplayIcon", exe);
                 key.SetValue("UninstallString", "\"" + Path.Combine(Dest, "Uninstall.exe") + "\"");
                 key.SetValue("NoModify", 1); key.SetValue("NoRepair", 1); key.SetValue("URLInfoAbout", "https://gleb.day/cmprs/");
@@ -179,7 +179,7 @@ namespace Cmprs.Setup
                 {
                     CheckOwned(); Directory.CreateDirectory(stage);
                     status(Local("Preparing CMPRS…", "Подготавливаем CMPRS…")); Extract(stage); EnsureRuntime(stage, status);
-                    File.WriteAllText(Path.Combine(stage, Marker), "CMPRS 2.0.1\n");
+                    File.WriteAllText(Path.Combine(stage, Marker), "CMPRS 2.1.0\n");
                     status(Local("Installing application and Explorer action…", "Устанавливаем приложение и действие Проводника…"));
                     if (Directory.Exists(Dest)) { Directory.Move(Dest, backup); moved = true; }
                     Directory.Move(stage, Dest); published = true;

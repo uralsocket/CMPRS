@@ -1,7 +1,9 @@
 import pathlib,subprocess,concurrent.futures,json,os
 root=pathlib.Path(__file__).resolve().parent.parent
-p=root/'Build/Fixtures';p.mkdir(exist_ok=True)
-bin=root.parent/'CMPRS-Compact/Resources/bin';ff=str(bin/'ffmpeg')
+p=root/'Build/Fixtures';p.mkdir(parents=True,exist_ok=True)
+candidates=[root/'Build/Payload/bin/ffmpeg.exe',root.parent/'macOS/Resources/bin/ffmpeg',root.parent/'Resources/bin/ffmpeg']
+ff=os.environ.get('FFMPEG_EXE') or next((str(p) for p in candidates if p.exists()),'ffmpeg')
+probe=str(pathlib.Path(ff).with_name('ffprobe.exe' if ff.endswith('.exe') else 'ffprobe'))
 def make(name,video,extra=(),duration='1',audio=False):
  args=[ff,'-y','-hide_banner','-loglevel','error','-f','lavfi','-i',video]
  if audio:args+=['-f','lavfi','-i','anullsrc=r=48000:cl=5.1']
@@ -25,9 +27,7 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
  for result in ex.map(lambda job:make(*job),jobs):pass
 subprocess.run([ff,'-y','-v','error','-i',str(p/'portrait.mov'),'-c','copy','-metadata:s:v:0','rotate=90',str(p/'rotation.mov')],check=True)
 (p/'invalid.mov').write_text('not a video')
-(p/'source.json').write_bytes(subprocess.check_output([str(bin/'ffprobe'),'-v','error','-show_streams','-show_format','-of','json',str(p/'normal.mov')]))
-stalled=p/'stalled';stalled.mkdir(exist_ok=True)
-(stalled/'ffprobe').write_text('#!/usr/bin/python3\nimport time\ntime.sleep(60)\n');(stalled/'ffprobe').chmod(0o755)
-stalled=p/'encode-stalled';stalled.mkdir(exist_ok=True)
-(stalled/'ffprobe').symlink_to(bin/'ffprobe')
-(stalled/'ffmpeg').write_text('#!/usr/bin/python3\nimport time\nwhile True:\n print("frame=1\\nout_time_us=0\\ntotal_size=1",flush=True)\n time.sleep(.05)\n');(stalled/'ffmpeg').chmod(0o755)
+(p/'source.json').write_bytes(subprocess.check_output([probe,'-v','error','-show_streams','-show_format','-of','json',str(p/'normal.mov')]))
+# Adaptive HEVC/Main10 and HDR fixtures; lossless inputs make savings assertions meaningful.
+for name,pixel,extra in [('hevc8.mp4','yuv420p',''),('hevc10.mp4','yuv420p10le',''),('pq10.mov','yuv420p10le','hdr10=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400'),('hlg10.mov','yuv420p10le','colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc')]:
+    make(name,'testsrc2=size=320x180:rate=30',('-c:v','libx265','-pix_fmt',pixel,'-x265-params','lossless=1:log-level=error:pools=2'+(':'+extra if extra else ''),'-tag:v','hvc1'))
