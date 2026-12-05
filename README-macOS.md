@@ -4,7 +4,7 @@ A small Finder-first video compressor. Select one video or a batch, right-click,
 
 ## Install
 
-Apple Silicon (M1 or newer), macOS 13+. Open **Install CMPRS.app** and click Install. The installer adds CMPRS to `~/Applications` and registers one automatic Finder service. Recognized older CMPRS workflows are retired with a recoverable backup; unrelated workflows are preserved.
+Apple Silicon (M1 or newer), macOS 13+. Unzip the installer, open **Install CMPRS.app**, and click Install. The installer adds CMPRS to `~/Applications` and registers one automatic Finder service. Recognized older CMPRS workflows are retired with a recoverable backup; unrelated workflows are preserved.
 
 macOS may group the action under **Services**. Enable or disable it in System Settings → Keyboard → Keyboard Shortcuts → Services → Files and Folders. Old Automator actions live in `~/Library/Services`.
 

@@ -4,7 +4,7 @@ A compact video compressor for sharing. Select videos in Finder or File Explorer
 
 ## Downloads
 
-- **macOS 2.1.1** — [Apple Silicon installer](https://github.com/uralsocket/CMPRS/releases/download/v2.1.1/CMPRS-2.1.1-macOS-AppleSilicon.dmg). macOS 13+, M1 or newer. App and installer are Developer ID signed and notarized by Apple.
+- **macOS 2.1.1** — [Apple Silicon installer](https://github.com/uralsocket/CMPRS/releases/download/v2.1.1/CMPRS-2.1.1-macOS-Installer.zip). macOS 13+, M1 or newer. App and installer are Developer ID signed and notarized by Apple.
 - **Windows 2.0.1** — [tested x64 installer](https://github.com/uralsocket/CMPRS/releases/download/v2.0.1/CMPRS-2.0.1-Windows-x64-Setup.exe). Windows 10 22H2 / 11, .NET Framework 4.8. Unsigned. This remains the previous Ironclad release; adaptive Windows 2.1 source is available but its new native build has not yet been verified on Windows.
 - [Full 2.1 source archive and exact macOS engine sources](https://github.com/uralsocket/CMPRS/releases/download/v2.1.1/CMPRS-Source-2.1.1.zip)
 
@@ -20,7 +20,7 @@ Alpha and HDR10+ use a preservation path; Dolby Vision can fall back to stream c
 
 ## Install and use
 
-On Mac, open the DMG, run **Install CMPRS**, then click Install. Select videos in Finder → **CMPRS — Compress video**; macOS may group it under **Services**. On Windows, run the setup EXE and use Explorer's context menu; Windows 11 may require **Show more options** (Shift+F10). The Windows installer adds WebView2 if absent, requiring internet for that step.
+On Mac, unzip the installer, open **Install CMPRS.app**, then click Install. Select videos in Finder → **CMPRS — Compress video**; macOS may group it under **Services**. On Windows, run the setup EXE and use Explorer's context menu; Windows 11 may require **Show more options** (Shift+F10). The Windows installer adds WebView2 if absent, requiring internet for that step.
 
 The interface follows the system language (English or Russian). Processing stays local: no uploads, analytics, application logs or history. Analysis clips and unfinished output are temporary and cleaned up after normal completion/cancellation.
 
