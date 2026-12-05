@@ -1,12 +1,12 @@
-# CMPRS 2.1.0
+# CMPRS 2.1.1
 
 A compact video compressor for sharing. Select videos in Finder or File Explorer, choose **CMPRS — Compress video**, and send the lighter copies. A blinking ASCII eye follows the progress; the queue shows before/after sizes. There are no codec settings to manage on Mac 2.1.
 
 ## Downloads
 
-- **macOS 2.1.0** — [Apple Silicon installer](https://github.com/uralsocket/CMPRS/releases/download/v2.1.0/CMPRS-2.1.0-macOS-AppleSilicon.dmg). macOS 13+, M1 or newer. App and installer are Developer ID signed and notarized by Apple.
+- **macOS 2.1.1** — [Apple Silicon installer](https://github.com/uralsocket/CMPRS/releases/download/v2.1.1/CMPRS-2.1.1-macOS-AppleSilicon.dmg). macOS 13+, M1 or newer. App and installer are Developer ID signed and notarized by Apple.
 - **Windows 2.0.1** — [tested x64 installer](https://github.com/uralsocket/CMPRS/releases/download/v2.0.1/CMPRS-2.0.1-Windows-x64-Setup.exe). Windows 10 22H2 / 11, .NET Framework 4.8. Unsigned. This remains the previous Ironclad release; adaptive Windows 2.1 source is available but its new native build has not yet been verified on Windows.
-- [Full 2.1 source archive and exact macOS engine sources](https://github.com/uralsocket/CMPRS/releases/download/v2.1.0/CMPRS-Source-2.1.0.zip)
+- [Full 2.1 source archive and exact macOS engine sources](https://github.com/uralsocket/CMPRS/releases/download/v2.1.1/CMPRS-Source-2.1.1.zip)
 
 [Website](https://gleb.day/cmprs/) · [Support](https://gleb.day/cmprs/support/) · [Privacy](https://gleb.day/cmprs/privacy/)
 

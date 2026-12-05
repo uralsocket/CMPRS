@@ -46,9 +46,9 @@ with zipfile.ZipFile(build/'Payload.zip','w',zipfile.ZIP_DEFLATED,compresslevel=
  for p in sorted(stage.rglob('*')):
   if p.is_file():z.write(p,p.relative_to(stage).as_posix())
 compile(root/'Installer/Setup.csproj',build/'Setup')
-out=root.parent/'CMPRS-2.1.0-Windows-x64-Setup.exe'
+out=root.parent/'CMPRS-2.1.1-Windows-x64-Setup.exe'
 shutil.copy2(build/'Setup/CMPRS-Setup.exe',out)
-proof={'version':'2.1.0','platform':'Windows x64','setup':{'name':out.name,'bytes':out.stat().st_size,'sha256':digest(out)},
+proof={'version':'2.1.1','platform':'Windows x64','setup':{'name':out.name,'bytes':out.stat().st_size,'sha256':digest(out)},
        'payloadFiles':required,'authenticodeSigned':False,'windowsRuntimeTested':False}
 (root/'Verification/Artifacts.json').write_text(json.dumps(proof,indent=2))
 print(json.dumps(proof,indent=2))

@@ -2,8 +2,8 @@ import Foundation
 
 final class EngineRunner: @unchecked Sendable {
     private let compressor: Compressor
-    init(binary: URL, probeTimeout: TimeInterval = 60, idleTimeout: TimeInterval = 300) {
-        compressor = Compressor(bin: binary, probeIdleLimit: probeTimeout, encodeIdleLimit: idleTimeout)
+    init(binary: URL, probeTimeout: TimeInterval = 60, idleTimeout: TimeInterval = 300, outputDirectory: URL? = nil) {
+        compressor = Compressor(bin: binary, probeIdleLimit: probeTimeout, encodeIdleLimit: idleTimeout, outputDirectory: outputDirectory)
     }
     func cancel() { compressor.cancel() }
     var isCancelled: Bool { compressor.isCancelled }

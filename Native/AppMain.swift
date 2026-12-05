@@ -258,7 +258,7 @@ final class NativeApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScri
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool { NSApp.terminate(nil); return false }
 
-    @objc private func about() { NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "CMPRS", .applicationVersion: "2.1.0", .credits: NSAttributedString(string: "Adaptive compression / x264 + x265 · React interface\nAll processing stays on your Mac.\n© 2026 Gleb Karavaev")]) }
+    @objc private func about() { NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "CMPRS", .applicationVersion: "2.1.1", .credits: NSAttributedString(string: "Adaptive compression / x264 + x265 · React interface\nAll processing stays on your Mac.\n© 2026 Gleb Karavaev")]) }
     @objc private func forget() { guard !working && !preparing else { return }; permissions.forget(); message = local("Saved folder permissions cleared.", "Сохранённые разрешения на папки очищены."); emit() }
 }
 

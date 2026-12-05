@@ -86,12 +86,17 @@ namespace Cmprs
                                 int eq = line.IndexOf('='); if (eq < 0) continue;
                                 string key = line.Substring(0, eq); double v;
                                 if (!double.TryParse(line.Substring(eq + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) continue;
-                                bool advanced = false; double pct = -1;
-                                if (key == "out_time_us" && v > bestTime) { bestTime = v; advanced = true; if (duration > 0) pct = v / 1e6 / duration; }
-                                if (key == "frame" && v > bestFrames) { bestFrames = v; advanced = true; if (frames > 0) pct = v / frames; }
+                                bool advanced = false;
+                                if (key == "out_time_us" && v > bestTime) { bestTime = v; advanced = true; }
+                                if (key == "frame" && v > bestFrames) { bestFrames = v; advanced = true; }
                                 if (key == "total_size" && v > bestBytes) { bestBytes = v; advanced = true; }
-                                if (advanced) Interlocked.Exchange(ref activity, Stopwatch.GetTimestamp());
-                                if (pct >= 0) Report("encoding", Math.Min(.97, Math.Max(0, pct) * .97));
+                                if (advanced)
+                                {
+                                    Interlocked.Exchange(ref activity, Stopwatch.GetTimestamp());
+                                    // Mux timestamps can stall or lead the video when other tracks are copied.
+                                    double pct = frames > 0 ? Math.Max(0, bestFrames) / frames : duration > 0 ? Math.Max(0, bestTime) / 1e6 / duration : 0;
+                                    Report("encoding", Math.Min(.97, Math.Max(0, pct) * .97));
+                                }
                             }
                         }
                     }

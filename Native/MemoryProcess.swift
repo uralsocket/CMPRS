@@ -74,7 +74,10 @@ enum MemoryProcess {
                 changed = now; lastFrame = max(frame, lastFrame); lastTime = max(time, lastTime); lastSize = max(size, lastSize)
             }
             if now - lastUI >= 0.2 {
-                let fraction = duration > 0 ? time / duration : frameCount > 0 ? frame / frameCount : 0
+                // MOV muxing can withhold timestamps (e.g. a copied cover or
+                // timecode track), while the video encoder keeps advancing.
+                // The encoded frame count measures the video itself.
+                let fraction = frameCount > 0 ? frame / frameCount : duration > 0 ? time / duration : 0
                 event(isProbe ? "inspecting" : "encoding", isProbe ? -1 : min(0.97, max(0, fraction)))
                 lastUI = now
             }

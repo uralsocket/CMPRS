@@ -4,7 +4,7 @@
     <AssemblyName>CMPRS</AssemblyName><RootNamespace>Cmprs</RootNamespace>
     <LangVersion>7.3</LangVersion><PlatformTarget>x64</PlatformTarget>
     <ApplicationIcon>../Dependencies/cmprs.ico</ApplicationIcon><ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.1.0</Version><Company>Gleb Karavaev</Company><Product>CMPRS</Product>
+    <Version>2.1.1</Version><Company>Gleb Karavaev</Company><Product>CMPRS</Product>
     <Description>Local Ironclad video compression</Description><DebugType>none</DebugType>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>

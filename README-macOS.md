@@ -1,4 +1,4 @@
-# CMPRS for macOS — 2.1.0
+# CMPRS for macOS — 2.1.1
 
 A small Finder-first video compressor. Select one video or a batch, right-click, then **CMPRS — Compress video**. An animated ASCII eye watches the progress; each file shows its original and compressed size.
 
@@ -47,3 +47,13 @@ python3 Installer/BuildInstaller.py --app Release/CMPRS.app
 The engine build downloads verified source archives and uses a temporary path without spaces. `CMPRS_ENGINE_WORKDIR` can override that path. For a public build, pass `--identity 'Developer ID Application: Your Name (TEAMID)'` to both build commands, then notarize and staple. The installer checks its payload against the signature requirement captured during packaging. ARM-only engines cannot be labeled universal.
 
 AGPL-3.0-or-later. See [NOTICE.md](NOTICE.md) and `Resources/ThirdPartyLicenses/`. Exact engine sources are in `ThirdPartySources/`. Support: https://gleb.day/cmprs/support/ · uralsocket@gmail.com.
+
+## Progress regression checks
+
+The tests reproduce a stalled mux clock and an audio clock ahead of video. They assert that intermediate video percentages arrive while the encoder process is still running, and check the timestamp fallback for sources without a known frame count.
+
+```sh
+mkdir -p Build
+xcrun swiftc -swift-version 5 -O -module-cache-path Build/modules Native/Media.swift Native/MemoryProcess.swift Native/AutoCompression.swift Native/Compressor.swift Verification/ProgressChecks.swift -o Build/ProgressChecks
+Build/ProgressChecks
+```

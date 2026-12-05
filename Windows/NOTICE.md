@@ -1,4 +1,4 @@
-# CMPRS Windows 2.1.0 — notices
+# CMPRS Windows 2.1.1 — notices
 
 Copyright 2026 Gleb Karavaev. CMPRS application, installer, engine adaptation and build scripts: AGPL-3.0-or-later, see LICENSE. Corresponding application sources accompany this development build.
 

@@ -1,6 +1,6 @@
-# CMPRS 2.1.0 — source and third-party notices
+# CMPRS 2.1.1 — source and third-party notices
 
-Copyright 2026 Gleb Karavaev. CMPRS application, installer and build scripts are AGPL-3.0-or-later; see LICENSE. Corresponding application and engine sources accompany the release as CMPRS-Source-2.1.0.zip at https://github.com/uralsocket/CMPRS.
+Copyright 2026 Gleb Karavaev. CMPRS application, installer and build scripts are AGPL-3.0-or-later; see LICENSE. Corresponding application and engine sources accompany the release as CMPRS-Source-2.1.1.zip at https://github.com/uralsocket/CMPRS.
 
 The Ironclad preset values originate in compressO by codeforreal1, revision dca85e4a9555fb635d56e2a85ebf200553206c9e, AGPL-3.0: https://github.com/codeforreal1/compressO/tree/dca85e4a9555fb635d56e2a85ebf200553206c9e . At quality 100, the upstream preset uses libx264, CRF 24 and slow. CMPRS 2.1 uses this as its 8-bit adaptive quality reference, compares x265 candidates, and uses Main10 for 10-bit/HDR. Dimensions and frame timing remain unchanged; output is always MOV. See README.md for the automatic selection and preservation policy.
 

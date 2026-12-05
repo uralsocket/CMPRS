@@ -1,3 +1,9 @@
+# 2.1.1
+
+- Fix live compression progress for MOV sources whose mux timestamp stays at zero while video frames are encoded, including files with cover/timecode tracks.
+- Prefer the known video frame count; retain the time-based fallback when no total frame count is available. The Windows development engine receives the same correction.
+- Compression parameters, output format, dimensions, frame timing and privacy behavior are unchanged.
+
 # 2.1.0
 
 - Automatic video-stream detection and sampled H.264/HEVC quality/size selection.

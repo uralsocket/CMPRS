@@ -1,10 +1,10 @@
-# CMPRS for Windows — 2.1.0
+# CMPRS for Windows — 2.1.1
 
 The compact Finder-first compressor, adapted for File Explorer. Same eye, queue and automatic compression policy as macOS.
 
 ## Install and use
 
-Open **CMPRS-2.1.0-Windows-x64-Setup.exe** and click Install. No administrator rights or scripts are needed. The installer adds CMPRS to Start, Explorer's context menu, Send to and Installed apps. Microsoft's WebView2 Runtime is installed if missing; that step requires internet access.
+Open **CMPRS-2.1.1-Windows-x64-Setup.exe** and click Install. No administrator rights or scripts are needed. The installer adds CMPRS to Start, Explorer's context menu, Send to and Installed apps. Microsoft's WebView2 Runtime is installed if missing; that step requires internet access.
 
 Requires Windows 10 22H2 / Windows 11 x64 and .NET Framework 4.8. Native ARM64 is not included. The installer is unsigned; no Windows signing certificate is configured.
 
